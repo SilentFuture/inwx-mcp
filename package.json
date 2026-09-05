@@ -1,10 +1,16 @@
 {
   "name": "@silentfuture/inwx-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for the INWX domain registrar: list, check, transfer and update domains, nameservers, contacts and DNS via the official DomRobot JSON-RPC API",
   "type": "module",
-  "bin": { "inwx-mcp": "dist/index.js" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "bin": {
+    "inwx-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/index.ts",
@@ -12,14 +18,35 @@
     "start": "node dist/index.js",
     "prepublishOnly": "pnpm build"
   },
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "license": "MIT",
   "author": "SilentFuture UG (haftungsbeschraenkt) <info@silentfuture.de> (https://silentfuture.de)",
   "homepage": "https://github.com/SilentFuture/inwx-mcp#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/SilentFuture/inwx-mcp.git" },
-  "bugs": { "url": "https://github.com/SilentFuture/inwx-mcp/issues" },
-  "keywords": ["mcp", "model-context-protocol", "inwx", "domrobot", "domain", "registrar", "dns", "nameserver", "transfer", "claude", "ai-agent"],
-  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SilentFuture/inwx-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SilentFuture/inwx-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "inwx",
+    "domrobot",
+    "domain",
+    "registrar",
+    "dns",
+    "nameserver",
+    "transfer",
+    "claude",
+    "ai-agent"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@modelcontextprotocol/server": "2.0.0",
     "domrobot-client": "3.3.0",
