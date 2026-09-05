@@ -1,6 +1,6 @@
 {
   "name": "@silentfuture/inwx-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server for the INWX domain registrar: list, check, transfer and update domains, nameservers, contacts and DNS via the official DomRobot JSON-RPC API",
   "type": "module",
   "bin": {
