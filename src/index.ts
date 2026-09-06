@@ -42,7 +42,9 @@ async function login(): Promise<void> {
 async function call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   if (!loggedIn) await login();
   let r = (await client.callApi(method, params)) as ApiResponse;
-  if (r.code === 2200 || r.code === 2201) {
+  // 2200/2201 = not logged in / session expired. 2002 ("Command use error") is what INWX returns for
+  // every call once a long-lived session has silently died, so treat it the same way: log in again, retry once.
+  if (r.code === 2200 || r.code === 2201 || r.code === 2002) {
     loggedIn = false;
     await login();
     r = (await client.callApi(method, params)) as ApiResponse;
