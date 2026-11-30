@@ -33,7 +33,7 @@ Add to your MCP client configuration (Claude Code: `.mcp.json` in the project, o
 |---|---|
 | `INWX_USERNAME` | INWX login (required) |
 | `INWX_PASSWORD` | INWX password (required) |
-| `INWX_SHARED_SECRET` | TOTP shared secret if two-factor auth is enabled on the account (optional). Base32 of at least 16 bytes, because domrobot-client 4 (otplib 13) rejects shorter secrets; the server exits at start if the secret is too short or not valid Base32 |
+| `INWX_SHARED_SECRET` | TOTP shared secret if two-factor auth is enabled on the account (optional). Base32 of 16 to 64 bytes, because domrobot-client 4 (otplib 13) rejects other lengths; the server exits at start if the secret has a wrong length or is not valid Base32, and the message never contains a character of the secret |
 | `INWX_ENV` | `live` (default) or `ote` for the INWX test system. OTE uses a separate account from [ote.inwx.com](https://ote.inwx.com) |
 
 Start with `INWX_ENV=ote` if you want to try the write tools without spending money.
@@ -69,8 +69,8 @@ Tool descriptions state clearly when a call costs money, so an agent can ask bef
 ## Behaviour and safety
 
 - Logs in lazily on the first call and keeps one session per process.
-- On codes 2002/2200/2201 it checks the session with `account.info`. Only if that fails too, it logs in again on a new client without the old session cookie and retries the call once. Parallel calls share that one re-login, and a re-login in the TOTP window of the previous login waits for the next window, because INWX rejects a code used twice. If the session is alive, the code belongs to the method and goes to the caller.
-- A failed login is returned to every call until the next TOTP window (at most 30 s) instead of being retried with the same code.
+- On codes 2002/2200/2201 it checks the session with `account.info`. Only if that fails too, it logs in again on a new client without the old session cookie and retries the call once. Parallel calls share that one re-login, and when a TOTP secret is set, a re-login in the TOTP window of the previous login waits for the next window, because INWX rejects a code used twice. Without a secret there is no code and no wait. If the session is alive, the code belongs to the method and goes to the caller.
+- A failed login is returned to every call until the next TOTP window (at most 30 s) instead of being retried at once; with a secret, a retry in the same window would send the same code.
 - Each request to INWX has a 30 s deadline, `domain_price` 120 s.
 - Response codes 1000-1999 are success; anything else is returned as an MCP tool error with INWX's code, message and reason.
 - Credentials are read from the environment only. Nothing is written to disk.

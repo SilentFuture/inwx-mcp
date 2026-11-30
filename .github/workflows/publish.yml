@@ -9,6 +9,9 @@ permissions:
   id-token: write
 jobs:
   publish:
+    # Forgejo also runs .github/workflows when a repo has no .forgejo/workflows, and npm trusted publishing does not accept
+    # its OIDC token (the v0.1.3 run on Forgejo failed at npm publish). So the job runs on GitHub only, elsewhere it is skipped.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

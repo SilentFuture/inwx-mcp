@@ -7,11 +7,13 @@
 //   cookie to null, account.unlock goes out without a session and gets 2002.
 // Assumptions of the fake, not measured: a TOTP code used a second time gets 2200 (seen in 2026-09, not re-measured), account.logout
 // ends a live session with 1500 (measured for an active one only) and answers 2002 on a dead one, domain.bad is a
-// method error with 2002 on a live session. No call goes to INWX.
+// method error with 2002 on a live session, and an account without 2FA (fake.tfa false) answers account.login with
+// tfa "0", a session that is active at once and, with the cookie of a dead session, no Set-Cookie either. No call goes
+// to INWX.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createInwx, sharedSecretProblem } from "../src/inwx.js";
+import { createInwx, INVALID_BASE32, sharedSecretProblem } from "../src/inwx.js";
 
 // Test secret (Base32, 20 bytes), not a real one.
 const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -19,7 +21,7 @@ const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 type State = "locked" | "active" | "dead";
 const sessions = new Map<string, State>();
 const usedTans = new Set<string>();
-const fake = { unlock: "ok" as "ok" | "reject" };
+const fake = { unlock: "ok" as "ok" | "reject", tfa: true };
 let nextId = 1;
 type Seen = { method: string; cookie: string | null; code: number; at: number };
 const seen: Seen[] = [];
@@ -37,13 +39,14 @@ function handler(req: IncomingMessage, res: ServerResponse) {
       res.writeHead(200, { "content-type": "application/json", ...headers }).end(JSON.stringify(o));
     };
     if (method === "account.login") {
+      const tfa = fake.tfa ? "GOOGLE-AUTH" : "0";
       if (sid && sessions.has(sid)) {
-        sessions.set(sid, "locked");
-        return answer({ code: 1000, resData: { tfa: "GOOGLE-AUTH" } });
+        if (fake.tfa) sessions.set(sid, "locked");
+        return answer({ code: 1000, resData: { tfa } });
       }
       const id = `s${nextId++}`;
-      sessions.set(id, "locked");
-      return answer({ code: 1000, resData: { tfa: "GOOGLE-AUTH" } }, { "set-cookie": `domrobot=${id}; path=/` });
+      sessions.set(id, fake.tfa ? "locked" : "active");
+      return answer({ code: 1000, resData: { tfa } }, { "set-cookie": `domrobot=${id}; path=/` });
     }
     if (method === "account.unlock") {
       if (!sid || sessions.get(sid) !== "locked") return answer({ code: 2002, msg: "Command use error" });
@@ -88,6 +91,7 @@ describe("INWX: re-login after a dead session (INFRA-142)", () => {
     seen.length = 0;
     nextId = 1;
     fake.unlock = "ok";
+    fake.tfa = true;
   });
 
   it("session dead after a day: the next call logs in again without the old cookie and succeeds", async () => {
@@ -208,6 +212,32 @@ describe("INWX: re-login after a dead session (INFRA-142)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("account without 2FA, session dies in the window of its login: the re-login does not wait, no account.unlock", async () => {
+    // No secret means no TOTP code that could be sent twice, so there is nothing to wait for. Date runs with real time.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    try {
+      fake.tfa = false;
+      const { call } = inwx("");
+      vi.setSystemTime(Date.UTC(2026, 10, 29, 12, 0, 1));
+      await call("domain.info");
+      expireAll();
+      const t0 = performance.now();
+      expect(await call("domain.info")).toEqual({ method: "domain.info" });
+      expect(performance.now() - t0).toBeLessThan(1000);
+      expect(trace()).toEqual([
+        "account.login - 1000",
+        "domain.info s1 1000",
+        "domain.info s1 2002",
+        "account.info s1 2002",
+        "account.logout s1 2002",
+        "account.login - 1000",
+        "domain.info s2 1000",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("INWX_SHARED_SECRET check (domrobot-client 4 / otplib 13)", () => {
@@ -220,9 +250,14 @@ describe("INWX_SHARED_SECRET check (domrobot-client 4 / otplib 13)", () => {
     expect(sharedSecretProblem(secret)).toBe("Secret must be at least 16 bytes (128 bits), got 10 bytes");
   });
 
-  it("rejects invalid Base32 without repeating any character of the secret", () => {
-    const problem = sharedSecretProblem("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX1");
-    expect(problem).toContain("a character outside the Base32 alphabet");
-    expect(problem).not.toContain('"1"');
+  it("rejects a secret over 64 bytes, naming lengths only", () => {
+    expect(sharedSecretProblem("A".repeat(120))).toBe("Secret must not exceed 64 bytes, got 75 bytes");
   });
+
+  // The Base32 decoder names the offending character; the reason is a fixed text instead, also for a quote.
+  for (const last of ["1", '"', " ", "-"]) {
+    it(`rejects invalid Base32 ending in ${JSON.stringify(last)} with a fixed text`, () => {
+      expect(sharedSecretProblem(`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX${last}`)).toBe(INVALID_BASE32);
+    });
+  }
 });
