@@ -4,7 +4,7 @@
 // Environment:
 //   INWX_USERNAME       INWX login (required)
 //   INWX_PASSWORD       INWX password (required)
-//   INWX_SHARED_SECRET  TOTP shared secret (Base32, at least 16 bytes), only if 2FA is enabled on the account
+//   INWX_SHARED_SECRET  TOTP shared secret (Base32, 16 to 64 bytes), only if 2FA is enabled on the account
 //   INWX_ENV            "live" (default) or "ote" (test system, separate account at ote.inwx.com)
 //
 // Every tool talks to the API of the environment above. In "live" mode, transfers,

@@ -13,7 +13,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createInwx, INVALID_BASE32, sharedSecretProblem } from "../src/inwx.js";
+import { createInwx, INCOMPLETE_BASE32, INVALID_BASE32, sharedSecretProblem } from "../src/inwx.js";
 
 // Test secret (Base32, 20 bytes), not a real one.
 const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -258,6 +258,17 @@ describe("INWX_SHARED_SECRET check (domrobot-client 4 / otplib 13)", () => {
   for (const last of ["1", '"', " ", "-"]) {
     it(`rejects invalid Base32 ending in ${JSON.stringify(last)} with a fixed text`, () => {
       expect(sharedSecretProblem(`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX${last}`)).toBe(INVALID_BASE32);
+    });
+  }
+
+  // Only Base32 characters, but the length gives no whole bytes or the padding is misplaced: a text about the length,
+  // not about the character set.
+  for (const [label, secret] of [
+    ["31 of 32 characters", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX"],
+    ["excess padding", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP===="],
+  ]) {
+    it(`rejects ${label} with the incomplete-length text`, () => {
+      expect(sharedSecretProblem(secret!)).toBe(INCOMPLETE_BASE32);
     });
   }
 });

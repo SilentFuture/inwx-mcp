@@ -51,19 +51,23 @@ class TimedApiClient extends ApiClient {
   }
 }
 
-// domrobot-client 4 generates the TOTP code with otplib 13, which throws for a secret under 16 bytes (128 bits) or with
+// domrobot-client 4 generates the TOTP code with otplib 13, which throws for a secret under 16 or over 64 bytes or with
 // invalid Base32. This runs the same generator at startup, so a bad secret fails there and not on the first tool call.
 // Returns the reason or null. The reason is chosen by error class: otplib's length errors name byte counts only and are
 // passed on; every other error (the Base32 decoder names the offending character, 'Unknown letter "1"') becomes a fixed
-// text, so the reason never contains any character of the secret.
+// text, so the reason never contains any character of the secret. A secret made only of Base32 characters (and trailing
+// "=") that still fails has a length that gives no whole bytes, for example 31 of 32 characters copied, or misplaced
+// padding; it gets its own fixed text, so nobody looks for a wrong character that is not there.
 const LENGTH_ERRORS = new Set(["SecretTooShortError", "SecretTooLongError"]);
 export const INVALID_BASE32 = "not valid Base32 (only A-Z and 2-7, no spaces)";
+export const INCOMPLETE_BASE32 = "not valid Base32 (incomplete length or misplaced padding)";
 export function sharedSecretProblem(secret: string): string | null {
   try {
     generateSync({ secret });
     return null;
   } catch (e) {
-    return e instanceof Error && LENGTH_ERRORS.has(e.name) ? e.message : INVALID_BASE32;
+    if (e instanceof Error && LENGTH_ERRORS.has(e.name)) return e.message;
+    return /^[A-Z2-7]+=*$/i.test(secret) ? INCOMPLETE_BASE32 : INVALID_BASE32;
   }
 }
 
