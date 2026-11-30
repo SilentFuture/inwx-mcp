@@ -14,12 +14,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/index.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run",
     "start": "node dist/index.js",
     "prepublishOnly": "pnpm build"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^24.0.0 || >=26.0.0"
   },
   "license": "MIT",
   "author": "SilentFuture UG (haftungsbeschraenkt) <info@silentfuture.de> (https://silentfuture.de)",
@@ -48,14 +49,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.0.0",
-    "domrobot-client": "3.3.0",
-    "zod": "4.5.4"
+    "@modelcontextprotocol/server": "~2.4.0",
+    "domrobot-client": "^4.0.0",
+    "otplib": "^13.6.0",
+    "zod": "~4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.8.0"
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@10.0.0"
+  "packageManager": "pnpm@12.23.0"
 }

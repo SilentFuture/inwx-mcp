@@ -1,0 +1,4 @@
+# pnpm settings (pnpm 11+ no longer reads the "pnpm" field of package.json).
+# Only esbuild (pulled in by tsx and vitest) may run its install script; every other build script stays blocked.
+allowBuilds:
+  esbuild: true

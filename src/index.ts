@@ -4,19 +4,22 @@
 // Environment:
 //   INWX_USERNAME       INWX login (required)
 //   INWX_PASSWORD       INWX password (required)
-//   INWX_SHARED_SECRET  TOTP shared secret, only if 2FA is enabled on the account
+//   INWX_SHARED_SECRET  TOTP shared secret (Base32, at least 16 bytes), only if 2FA is enabled on the account
 //   INWX_ENV            "live" (default) or "ote" (test system, separate account at ote.inwx.com)
 //
 // Every tool talks to the API of the environment above. In "live" mode, transfers,
 // registrations and renewals cost real money. Read tools are safe; write tools are
 // named with a verb (transfer, update, renew, create, delete) and say so in their description.
 
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { ApiClient, Language } from "domrobot-client";
+import { ApiClient } from "domrobot-client";
 import * as z from "zod/v4";
+import { createInwx, INWX_PRICES_TIMEOUT_MS, sharedSecretProblem } from "./inwx.js";
 
-type ApiResponse = { code: number; msg?: string; resData?: unknown; reasonCode?: string; reason?: string };
+// package.json sits one level above src/ and dist/ alike.
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 
 const ENV = (process.env.INWX_ENV ?? "live").toLowerCase();
 const USERNAME = process.env.INWX_USERNAME ?? "";
@@ -27,34 +30,19 @@ if (!USERNAME || !PASSWORD) {
   console.error("inwx-mcp: INWX_USERNAME and INWX_PASSWORD must be set");
   process.exit(1);
 }
-
-const apiUrl = ENV === "ote" ? ApiClient.API_URL_OTE : ApiClient.API_URL_LIVE;
-const client = new ApiClient(apiUrl, Language.EN, false);
-let loggedIn = false;
-
-async function login(): Promise<void> {
-  const r = (await client.login(USERNAME, PASSWORD, SHARED_SECRET || undefined)) as ApiResponse;
-  if (r.code !== 1000) throw new Error(`INWX login failed: ${r.code} ${r.msg ?? ""}`);
-  loggedIn = true;
+const secretProblem = SHARED_SECRET ? sharedSecretProblem(SHARED_SECRET) : null;
+if (secretProblem) {
+  console.error(`inwx-mcp: INWX_SHARED_SECRET is not usable: ${secretProblem}`);
+  process.exit(1);
 }
 
-// Calls the API, logging in lazily and re-logging once if the session expired (code 2200/2201).
-async function call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-  if (!loggedIn) await login();
-  let r = (await client.callApi(method, params)) as ApiResponse;
-  // 2200/2201 = not logged in / session expired. 2002 ("Command use error") is what INWX returns for
-  // every call once a long-lived session has silently died, so treat it the same way: log in again, retry once.
-  if (r.code === 2200 || r.code === 2201 || r.code === 2002) {
-    loggedIn = false;
-    await login();
-    r = (await client.callApi(method, params)) as ApiResponse;
-  }
-  if (r.code < 1000 || r.code >= 2000) {
-    const detail = [r.msg, r.reasonCode, r.reason].filter(Boolean).join(" | ");
-    throw new Error(`INWX ${method} failed: ${r.code} ${detail}`);
-  }
-  return (r.resData ?? {}) as T;
-}
+// Session handling (lazy login, re-login on a new client when the session died) lives in inwx.ts.
+const { call } = createInwx({
+  apiUrl: ENV === "ote" ? ApiClient.API_URL_OTE : ApiClient.API_URL_LIVE,
+  username: USERNAME,
+  password: PASSWORD,
+  sharedSecret: SHARED_SECRET,
+});
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
 const fail = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }] });
@@ -63,7 +51,7 @@ const run = async (fn: () => Promise<unknown>) => { try { return text(await fn()
 const nsSchema = z.array(z.string().min(3)).min(2).max(8).describe("Nameserver hostnames, at least two");
 
 serveStdio(() => {
-  const server = new McpServer({ name: "inwx", version: "0.1.0" });
+  const server = new McpServer({ name: "inwx", version });
 
   // ---------- account ----------
   server.registerTool("account_info", {
@@ -94,7 +82,7 @@ serveStdio(() => {
   server.registerTool("domain_price", {
     description: "Price list for TLDs (registration, renewal, transfer) in the account currency. Read-only.",
     inputSchema: z.object({ tlds: z.array(z.string()).optional().describe("e.g. ['de','com'], empty = all") }),
-  }, async ({ tlds }) => run(() => call("domain.getPrices", tlds?.length ? { tld: tlds } : {})));
+  }, async ({ tlds }) => run(() => call("domain.getPrices", tlds?.length ? { tld: tlds } : {}, { timeoutMs: INWX_PRICES_TIMEOUT_MS })));
 
   server.registerTool("domain_transfer", {
     description: "WRITE, COSTS MONEY: start an inbound transfer of a domain to INWX. Needs the auth code from the current registrar, four contact handle ids (may be identical) and the nameservers to set. gTLDs add one year of runtime, .de/.eu keep theirs.",
