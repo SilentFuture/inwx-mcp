@@ -56,12 +56,13 @@ class TimedApiClient extends ApiClient {
 // Returns the reason or null. The reason is chosen by error class: otplib's length errors name byte counts only and are
 // passed on; every other error (the Base32 decoder names the offending character, 'Unknown letter "1"') becomes a fixed
 // text, so the reason never contains any character of the secret. A secret made only of Base32 characters (any case,
-// and trailing "=") that still fails has a length that gives no whole bytes (for example 31 of 32 characters copied),
-// too much padding, or a last character whose unused bits are not zero (a typo in the last character); it gets its own
+// and trailing "=") that still fails has a length that gives no whole bytes (for example 30 of 32 characters copied),
+// too much padding, or a last character whose unused bits are not zero (a typo in the last character, or 31 of 32
+// characters copied); it gets its own
 // fixed text, so nobody looks for a character outside the alphabet that is not there.
 const LENGTH_ERRORS = new Set(["SecretTooShortError", "SecretTooLongError"]);
 export const INVALID_BASE32 = "not valid Base32 (only A-Z and 2-7, no spaces)";
-export const INCOMPLETE_BASE32 = "not valid Base32 (incomplete length, misplaced padding or wrong last character)";
+export const INCOMPLETE_BASE32 = "not valid Base32 (incomplete length, too much padding or wrong last character)";
 export function sharedSecretProblem(secret: string): string | null {
   try {
     generateSync({ secret });

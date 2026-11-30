@@ -261,16 +261,17 @@ describe("INWX_SHARED_SECRET check (domrobot-client 4 / otplib 13)", () => {
     });
   }
 
-  // Only Base32 characters (any case), but the length gives no whole bytes, the padding is misplaced or the unused bits of
-  // the last character are not zero: a text about length and last character, not about the character set.
+  // Only Base32 characters (any case), but the length gives no whole bytes, there is too much padding or the unused bits
+  // of the last character are not zero: a text about length and last character, not about the character set.
   for (const [label, secret] of [
-    ["31 of 32 characters", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX"],
+    ["30 of 32 characters (no whole bytes)", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3P"],
+    ["31 of 32 characters (wrong last character)", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX"],
     ["31 of 32 characters, lowercase", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PX".toLowerCase()],
     ["excess padding", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP===="],
     ["wrong last character at a valid length", "JBSWY3DPEHPK3PXPJBSWY3DPEF"],
   ]) {
     it(`rejects ${label} with the incomplete-length text`, () => {
-      expect(INCOMPLETE_BASE32).toBe("not valid Base32 (incomplete length, misplaced padding or wrong last character)");
+      expect(INCOMPLETE_BASE32).toBe("not valid Base32 (incomplete length, too much padding or wrong last character)");
       expect(sharedSecretProblem(secret!)).toBe(INCOMPLETE_BASE32);
     });
   }
